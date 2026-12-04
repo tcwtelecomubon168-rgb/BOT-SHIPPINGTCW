@@ -1,0 +1,29 @@
+{
+  "name": "bot-shippingtcw",
+  "version": "1.0.0",
+  "private": true,
+  "engines": {
+    "node": "24.x"
+  },
+  "scripts": {
+    "dev": "next dev",
+    "build": "next build",
+    "start": "next start",
+    "typecheck": "tsc --noEmit",
+    "test:gemini": "tsx --env-file-if-exists=.env.local scripts/test-gemini.ts"
+  },
+  "dependencies": {
+    "@google/genai": "^3.7.0",
+    "@line/bot-sdk": "^11.5.0",
+    "next": "^14.2.35",
+    "react": "^18.3.1",
+    "react-dom": "^18.3.1"
+  },
+  "devDependencies": {
+    "@types/node": "^24.19.4",
+    "@types/react": "^18.3.32",
+    "@types/react-dom": "^18.3.7",
+    "tsx": "^4.23.15",
+    "typescript": "^5.9.3"
+  }
+}
