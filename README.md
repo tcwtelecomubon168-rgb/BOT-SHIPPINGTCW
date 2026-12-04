@@ -1,6 +1,6 @@
 # BOT-SHIPPINGTCW
 
-LINE Bot "น้องแอดมิน TCW" ตอบคำถามร้านค้าจาก FAQ ใน Google Sheet ด้วย Gemini
+LINE Bot "น้องแอดมิน TCW" ตอบคำถามลูกค้าจาก FAQ ใน Google Sheet ด้วย Gemini
 
 - Next.js 14 (App Router) + TypeScript บน Vercel
 - Webhook: `POST /api/line-webhook`
