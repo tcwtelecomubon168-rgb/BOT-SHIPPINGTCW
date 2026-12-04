@@ -1,6 +1,7 @@
 import { HTTPFetchError, messagingApi, validateSignature, webhook } from "@line/bot-sdk";
 import { askGemini } from "../../../lib/gemini";
-import { DEFAULT_REPLY } from "../../../lib/prompt";
+import { GREETING_ONLY, isGreeting } from "../../../lib/greeting";
+import { DEFAULT_REPLY, GREETING_REPLY } from "../../../lib/prompt";
 import { getFaqCsv } from "../../../lib/sheet";
 
 export const runtime = "nodejs";
@@ -38,14 +39,7 @@ async function handleEvent(event: webhook.Event): Promise<void> {
   const t0 = Date.now();
   console.log(JSON.stringify({ tag: "event", phase: "start", userId, length: text.length }));
 
-  let answer: string | null;
-  try {
-    answer = await askGemini(text, await getFaqCsv());
-  } catch (error) {
-    logError("event", error);
-    answer = DEFAULT_REPLY;
-  }
-
+  const answer = await decideReply(text);
   if (answer !== null) await reply(replyToken, answer);
 
   console.log(
@@ -57,6 +51,18 @@ async function handleEvent(event: webhook.Event): Promise<void> {
       ms: Date.now() - t0,
     }),
   );
+}
+
+/** คืนข้อความที่จะตอบ หรือ null ถ้าไม่ต้องตอบ */
+async function decideReply(text: string): Promise<string | null> {
+  if (GREETING_ONLY) return isGreeting(text) ? GREETING_REPLY : null;
+
+  try {
+    return await askGemini(text, await getFaqCsv());
+  } catch (error) {
+    logError("event", error);
+    return DEFAULT_REPLY;
+  }
 }
 
 // replyToken ใช้ได้ครั้งเดียว จึงไม่ retry

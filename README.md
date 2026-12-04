@@ -4,6 +4,7 @@ LINE Bot "น้องแอดมิน TCW" ตอบคำถามลูก�
 
 - Next.js 14 (App Router) + TypeScript บน Vercel
 - Webhook: `POST /api/line-webhook`
+- ตอนนี้เปิดโหมดตอบเฉพาะคำทักทาย (`GREETING_ONLY` ใน `lib/greeting.ts`) ข้อความอื่นบอทจะไม่ตอบ
 
 ## Environment variables
 
