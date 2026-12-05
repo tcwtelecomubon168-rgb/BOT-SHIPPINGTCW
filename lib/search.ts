@@ -36,8 +36,11 @@ const FILLERS = new Set([
   "stock", "price", "gb", "g", "ram", "rom", "color", "ok", "pls", "please",
   "line", "hi", "hello", "in", "vat",
 ]);
-// คำที่ในตารางอาจไม่ได้ระบุ ใช้กรองเฉพาะเมื่อมีรุ่นที่ตรง
-const SOFT = new Set(["4g", "5g", "lte", "wifi"]);
+// คำที่ในตารางอาจไม่ได้ระบุ (ใบราคาไม่มีสี) ใช้กรองเฉพาะเมื่อมีรุ่นที่ตรง
+const SOFT = new Set([
+  "4g", "5g", "lte", "wifi",
+  "black", "white", "blue", "pink", "green", "purple", "gold", "silver", "gray", "grey",
+]);
 // คำที่แยกรุ่นย่อยออกจากรุ่นหลัก
 const VARIANTS = ["pro", "max", "plus", "ultra", "lite", "fe", "mini", "air", "e"];
 

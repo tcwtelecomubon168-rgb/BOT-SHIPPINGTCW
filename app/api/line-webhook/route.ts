@@ -39,7 +39,8 @@ async function handleEvent(event: webhook.Event): Promise<void> {
 
   let answer: messagingApi.Message[] | null;
   try {
-    answer = await buildReply(text);
+    const chat = source?.userId && `${"groupId" in source ? source.groupId : ""}:${source.userId}`;
+    answer = await buildReply(text, chat);
   } catch (error) {
     // ดึงชีทไม่ได้และไม่มี cache
     logError("event", error);

@@ -1,6 +1,7 @@
 import type { messagingApi } from "@line/bot-sdk";
 import { priceCard, stockCard } from "./cards";
 import { getPrices, getStock } from "./catalog";
+import { isFollowUp, recall, remember } from "./context";
 import { GREETING_REPLY } from "./prompt";
 import { search } from "./search";
 
@@ -11,22 +12,37 @@ const ASKS_STOCK = /สต[๊็]?อ[กค]|stock|มีของ|ของ�
 const INSTALLMENT = /ผ่อน/;
 const GREETING = /^\s*(สวัสดี|หวัดดี)/;
 
+export const ASK_MODEL_REPLY = "รบกวนแจ้งชื่อรุ่นด้วยนะคะ เช่น ราคา A07 หรือ สต๊อก A07";
+
 /** คืนข้อความที่จะตอบ หรือ null ถ้าไม่ต้องตอบ (ให้พนักงานดูแลเอง) */
-export async function buildReply(text: string): Promise<messagingApi.Message[] | null> {
+export async function buildReply(
+  text: string,
+  chat?: string,
+): Promise<messagingApi.Message[] | null> {
   const wantsStock = ASKS_STOCK.test(text);
   const wantsPrice = ASKS_PRICE.test(text) || (!wantsStock && HOW_MUCH.test(text));
 
-  if (!INSTALLMENT.test(text) && (wantsPrice || wantsStock)) {
-    const cards: messagingApi.Message[] = [];
-    if (wantsPrice) {
-      const found = search(await getPrices(), text);
-      if (found.length) cards.push(priceCard(found));
+  if (!INSTALLMENT.test(text)) {
+    // ถามต่อโดยไม่บอกรุ่น ให้ใช้รุ่นที่ถามล่าสุด
+    const followUp = isFollowUp(text);
+    const previous = followUp && chat ? recall(chat) : undefined;
+    const query = previous ? `${previous} ${text}` : text;
+
+    if (wantsPrice || wantsStock) {
+      const cards: messagingApi.Message[] = [];
+      if (wantsPrice) {
+        const found = search(await getPrices(), query);
+        if (found.length) cards.push(priceCard(found));
+      }
+      if (wantsStock) {
+        const found = search(await getStock(), query);
+        if (found.length) cards.push(stockCard(found));
+      }
+      // จำเฉพาะข้อความที่บอกรุ่นเอง
+      if (chat && !followUp) remember(chat, text);
+      if (cards.length) return cards;
+      if (followUp && !previous) return [{ type: "text", text: ASK_MODEL_REPLY }];
     }
-    if (wantsStock) {
-      const found = search(await getStock(), text);
-      if (found.length) cards.push(stockCard(found));
-    }
-    if (cards.length) return cards;
   }
 
   return GREETING.test(text) ? [{ type: "text", text: GREETING_REPLY }] : null;
