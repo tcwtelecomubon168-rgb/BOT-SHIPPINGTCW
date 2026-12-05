@@ -6,7 +6,12 @@ export const PRICE_GID = "620066149"; // ใบราคาส่ง
 export const STOCK_GIDS = ["1263849078", "791607651", "969677943"]; // สต๊อกแต่ละคลัง
 
 export type PriceItem = { name: string; wholesale: string; retail: string; tokens: Set<string> };
-export type StockItem = { name: string; quantity: number; tokens: Set<string> };
+export type StockItem = {
+  name: string;
+  quantity: number; // รวมทุกคลัง
+  warehouses: { name: string; quantity: number }[];
+  tokens: Set<string>;
+};
 
 const clean = (value: string | undefined) => (value ?? "").replace(/\s+/g, " ").trim();
 
@@ -42,26 +47,40 @@ export function parsePrices(csv: string): PriceItem[] {
   });
 }
 
-/** รวมจำนวนของสินค้าชื่อเดียวกันจากทุกคลัง */
+/** รวมสินค้าชื่อเดียวกันจากทุกคลัง พร้อมเก็บจำนวนแยกรายคลัง */
 export function parseStock(csvs: string[]): StockItem[] {
-  const items = new Map<string, StockItem>();
+  const items = new Map<string, { name: string; counts: Map<string, number> }>();
+  const warehouses = new Set<string>(); // เรียงตามลำดับแท็บ
+
   for (const csv of csvs) {
     const [header, ...rows] = parseRows(csv).map((row) => row.fields.map(clean));
+    const warehouseAt = header?.indexOf("คลัง") ?? -1;
     const nameAt = header?.indexOf("ชื่อสินค้า") ?? -1;
     const quantityAt = header?.indexOf("ผลรวม") ?? -1;
-    if (nameAt < 0 || quantityAt < 0) throw new Error("Stock tab header not found");
+    if (warehouseAt < 0 || nameAt < 0 || quantityAt < 0) {
+      throw new Error("Stock tab header not found");
+    }
 
     for (const r of rows) {
+      const warehouse = r[warehouseAt]?.replace(/^คลัง\s*/, "");
       const name = r[nameAt];
       const quantity = Number(r[quantityAt]?.replace(/,/g, "") || NaN);
-      if (!name || !Number.isFinite(quantity)) continue;
+      if (!warehouse || !name || !Number.isFinite(quantity)) continue;
+
+      warehouses.add(warehouse);
       const key = name.toLowerCase();
-      const item = items.get(key);
-      if (item) item.quantity += quantity;
-      else items.set(key, { name, quantity, tokens: new Set(tokenize(name)) });
+      const item = items.get(key) ?? { name, counts: new Map<string, number>() };
+      item.counts.set(warehouse, (item.counts.get(warehouse) ?? 0) + quantity);
+      items.set(key, item);
     }
   }
-  return [...items.values()];
+
+  return [...items.values()].map(({ name, counts }) => ({
+    name,
+    quantity: [...counts.values()].reduce((sum, n) => sum + n, 0),
+    warehouses: [...warehouses].map((w) => ({ name: w, quantity: counts.get(w) ?? 0 })),
+    tokens: new Set(tokenize(name)),
+  }));
 }
 
 export async function getPrices(): Promise<PriceItem[]> {
