@@ -9,9 +9,11 @@ import { search, tokenize } from "./search";
 const ASKS_PRICE = /ราคา|กี่บาท|เรท|price/i;
 // "เท่าไหร่" เฉย ๆ นับเป็นถามราคา เว้นแต่เป็นการถามสต๊อก เช่น "สต๊อกมีเท่าไหร่"
 const HOW_MUCH = /เท่าไห?ร่|เท่าไร/;
-const ASKS_STOCK = /สต[๊็]?อ[กค]|stock|มีของ|ของไหม|ของมั้ย|มีไหม|มีมั้ย|มีป่าว|เหลือ|พร้อมส่ง|กี่เครื่อง|กี่ตัว|มีกี่|มีเท่าไห?ร่|มีเท่าไร/i;
+const ASKS_STOCK = /สต[๊็]?อ[กค]|stock|มีของ|ของไหม|ของมั้ย|มีไหม|มีมั้ย|มีป่าว|เหลือ|พร้อมส่ง|กี่เครื่อง|กี่ตัว|มีกี่(?!สี)|มีเท่าไห?ร่|มีเท่าไร/i;
 // "มี A07s ไหม" มีชื่อรุ่นคั่นกลาง ไม่นับถ้าถามเรื่องราคา โปร ประกัน หรือของแถม
 const HAS_ITEM = /มี(?!.*(ราคา|โปร(?:โม)|ประกัน|แถม|บริการ)).*(ไหม|มั้ย|มั๊ย|ป่าว|หรือเปล่า|รึเปล่า)/;
+// ถามสี ตอบด้วยการ์ดสต๊อกซึ่งแยกรายการตามสี
+const ASKS_COLOR = /สีอะไร|สีไหน|กี่สี|มีสี/;
 const INSTALLMENT = /ผ่อน/;
 const GREETING = /^\s*(สวัสดี|หวัดดี)/;
 
@@ -25,8 +27,9 @@ export async function buildReply(
   text: string,
   chat?: string,
 ): Promise<messagingApi.Message[] | null> {
-  const wantsStock = ASKS_STOCK.test(text) || HAS_ITEM.test(text);
-  const wantsPrice = ASKS_PRICE.test(text) || (!wantsStock && HOW_MUCH.test(text));
+  const asksStock = ASKS_STOCK.test(text) || HAS_ITEM.test(text);
+  const wantsStock = asksStock || ASKS_COLOR.test(text);
+  const wantsPrice = ASKS_PRICE.test(text) || (!asksStock && HOW_MUCH.test(text));
 
   if (!INSTALLMENT.test(text)) {
     const budget = parseBudget(text);
