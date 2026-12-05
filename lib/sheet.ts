@@ -1,5 +1,5 @@
 const CACHE_TTL_MS = 60_000;
-const FETCH_TIMEOUT_MS = 3_000;
+const FETCH_TIMEOUT_MS = 6_000; // Google บางครั้งใช้เวลาเกิน 4 วิ
 const WARN_CSV_LENGTH = 30_000;
 
 let cache: { csv: string; fetchedAt: number } | null = null;

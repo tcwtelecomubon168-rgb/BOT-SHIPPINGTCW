@@ -4,7 +4,7 @@ import { priceCard, stockCard } from "./cards";
 import { getPrices, getStock } from "./catalog";
 import { isFollowUp, recall, remember } from "./context";
 import { GREETING_REPLY } from "./prompt";
-import { search } from "./search";
+import { search, tokenize } from "./search";
 
 const ASKS_PRICE = /ราคา|กี่บาท|เรท|price/i;
 // "เท่าไหร่" เฉย ๆ นับเป็นถามราคา เว้นแต่เป็นการถามสต๊อก เช่น "สต๊อกมีเท่าไหร่"
@@ -16,6 +16,8 @@ const INSTALLMENT = /ผ่อน/;
 const GREETING = /^\s*(สวัสดี|หวัดดี)/;
 
 export const NO_BUDGET_REPLY = "ไม่พบรุ่นในช่วงราคานี้ในใบราคาค่ะ";
+export const ASK_BRAND_REPLY =
+  "ต้องการราคาแบรนด์ไหนคะ เช่น Samsung, OPPO, vivo, Xiaomi, Realme, Honor, Infinix, Tecno, ZTE, Nokia พิมพ์ได้เลยค่ะ เช่น ราคา OPPO";
 export const ASK_MODEL_REPLY = "รบกวนแจ้งชื่อรุ่นด้วยนะคะ เช่น ราคา A07 หรือ สต๊อก A07";
 
 /** คืนข้อความที่จะตอบ หรือ null ถ้าไม่ต้องตอบ (ให้พนักงานดูแลเอง) */
@@ -31,6 +33,11 @@ export async function buildReply(
     if (budget) {
       const found = inBudget(await getPrices(), budget);
       return found.length ? [priceCard(found)] : [{ type: "text", text: NO_BUDGET_REPLY }];
+    }
+
+    // ขอราคาแยกแบรนด์แต่ยังไม่บอกว่าแบรนด์ไหน
+    if (wantsPrice && /แบรนด์|ยี่ห้อ/.test(text) && !tokenize(text).some((t) => /[a-z]/.test(t))) {
+      return [{ type: "text", text: ASK_BRAND_REPLY }];
     }
 
     // ถามต่อโดยไม่บอกรุ่น ให้ใช้รุ่นที่ถามล่าสุด

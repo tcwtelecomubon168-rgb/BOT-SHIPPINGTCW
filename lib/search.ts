@@ -73,6 +73,8 @@ export function search<T extends { tokens: Set<string> }>(items: T[], question: 
     const narrowed = found.filter((item) => item.tokens.has(soft));
     if (narrowed.length) found = narrowed;
   }
+  // ถามแค่ยี่ห้อหรือซีรีส์ (ไม่มีเลขรุ่น) ต้องได้ครบทุกรุ่นย่อย
+  if (!query.some((t) => !SOFT.has(t) && /[0-9]/.test(t))) return found;
   // ถ้ามีรุ่นที่ตรงตัว (ถาม "17" ไม่ได้หมายถึง "17 Pro") ให้เอาเฉพาะรุ่นนั้น
   const exact = found.filter((item) =>
     VARIANTS.every((v) => item.tokens.has(v) === query.includes(v)),

@@ -3,6 +3,8 @@ import type { messagingApi } from "@line/bot-sdk";
 import type { PriceItem, StockItem } from "./catalog";
 
 const MAX_PRICE_ITEMS = 15;
+const MAX_PRICE_PAGES = 4; // ราคาเกินหนึ่งใบจะเลื่อนดูทางขวาได้
+const MAX_CAROUSEL_BYTES = 50_000; // ลิมิตของ LINE
 const MAX_STOCK_ITEMS = 10; // แต่ละรุ่นสูงหลายบรรทัดเพราะแยกคลัง
 const ALT_TEXT_LIMIT = 400;
 const DARK = "#222222";
@@ -73,18 +75,16 @@ function stockBlock(item: StockItem): Component {
   };
 }
 
-function card<T extends { name: string }>(
+function bubble(
   title: string,
+  subtitle: string,
   color: string,
-  items: T[],
-  limit: number,
-  block: (item: T) => Component,
-): messagingApi.FlexMessage {
-  const shown = items.slice(0, limit);
-  const body: Component[] = shown.flatMap((item, i) =>
-    i === 0 ? [block(item)] : [{ type: "separator" } as Component, block(item)],
+  blocks: Component[],
+  rest: number,
+): messagingApi.FlexBubble {
+  const body: Component[] = blocks.flatMap((block, i) =>
+    i === 0 ? [block] : [{ type: "separator" } as Component, block],
   );
-  const rest = items.length - shown.length;
   if (rest > 0) {
     body.push(
       { type: "separator" },
@@ -98,34 +98,64 @@ function card<T extends { name: string }>(
     );
   }
 
-  // altText คือข้อความที่เห็นในแจ้งเตือนและรายการแชต
-  const altText = `${title}: ${shown.map((item) => item.name).join(", ")}`.slice(0, ALT_TEXT_LIMIT);
-
   return {
-    type: "flex",
-    altText,
-    contents: {
-      type: "bubble",
-      size: "mega",
-      header: {
-        type: "box",
-        layout: "vertical",
-        backgroundColor: color,
-        paddingAll: "lg",
-        contents: [
-          { type: "text", text: title, color: "#FFFFFF", weight: "bold", size: "lg" },
-          { type: "text", text: "TCW", color: "#FFFFFF", size: "xs" },
-        ],
-      },
-      body: { type: "box", layout: "vertical", spacing: "md", contents: body },
+    type: "bubble",
+    size: "mega",
+    header: {
+      type: "box",
+      layout: "vertical",
+      backgroundColor: color,
+      paddingAll: "lg",
+      contents: [
+        { type: "text", text: title, color: "#FFFFFF", weight: "bold", size: "lg" },
+        { type: "text", text: subtitle, color: "#FFFFFF", size: "xs" },
+      ],
     },
+    body: { type: "box", layout: "vertical", spacing: "md", contents: body },
   };
 }
 
+// altText คือข้อความที่เห็นในแจ้งเตือนและรายการแชต
+function flex(
+  title: string,
+  items: { name: string }[],
+  contents: messagingApi.FlexContainer,
+): messagingApi.FlexMessage {
+  const altText = `${title}: ${items.map((item) => item.name).join(", ")}`.slice(0, ALT_TEXT_LIMIT);
+  return { type: "flex", altText, contents };
+}
+
 export function priceCard(items: PriceItem[]): messagingApi.FlexMessage {
-  return card("ราคา (รวม VAT)", "#0D47A1", items, MAX_PRICE_ITEMS, priceBlock);
+  const title = "ราคา (รวม VAT)";
+  const color = "#0D47A1";
+  let pages = Math.min(Math.ceil(items.length / MAX_PRICE_ITEMS), MAX_PRICE_PAGES);
+
+  for (;;) {
+    const bubbles = Array.from({ length: pages }, (_, page) => {
+      const start = page * MAX_PRICE_ITEMS;
+      return bubble(
+        title,
+        pages > 1 ? `TCW · หน้า ${page + 1}/${pages} (เลื่อนดูทางขวา)` : "TCW",
+        color,
+        items.slice(start, start + MAX_PRICE_ITEMS).map(priceBlock),
+        page === pages - 1 ? items.length - pages * MAX_PRICE_ITEMS : 0,
+      );
+    });
+    const contents: messagingApi.FlexContainer =
+      pages > 1 ? { type: "carousel", contents: bubbles } : bubbles[0];
+    if (pages === 1 || Buffer.byteLength(JSON.stringify(contents)) <= MAX_CAROUSEL_BYTES) {
+      return flex(title, items, contents);
+    }
+    pages--;
+  }
 }
 
 export function stockCard(items: StockItem[]): messagingApi.FlexMessage {
-  return card("จำนวนสต๊อก", "#1B5E20", items, MAX_STOCK_ITEMS, stockBlock);
+  const title = "จำนวนสต๊อก";
+  const shown = items.slice(0, MAX_STOCK_ITEMS);
+  return flex(
+    title,
+    shown,
+    bubble(title, "TCW", "#1B5E20", shown.map(stockBlock), items.length - shown.length),
+  );
 }
