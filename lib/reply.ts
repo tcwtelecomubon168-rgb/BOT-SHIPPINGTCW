@@ -1,4 +1,5 @@
 import type { messagingApi } from "@line/bot-sdk";
+import { asksAccount, bankCard } from "./bank";
 import { inBudget, parseBudget } from "./budget";
 import { priceCard, stockCard } from "./cards";
 import { getPrices, getStock } from "./catalog";
@@ -25,6 +26,17 @@ export const ASK_MODEL_REPLY = "รบกวนแจ้งชื่อรุ่
 
 /** คืนข้อความที่จะตอบ หรือ null ถ้าไม่ต้องตอบ (ให้พนักงานดูแลเอง) */
 export async function buildReply(
+  text: string,
+  chat?: string,
+): Promise<messagingApi.Message[] | null> {
+  if (!asksAccount(text)) return buildProductReply(text, chat);
+
+  // ถามเลขบัญชีพร้อมเรื่องสินค้า ให้ส่งทั้งสองอย่าง และยังส่งเลขบัญชีได้แม้ดึงชีทไม่สำเร็จ
+  const products = await buildProductReply(text, chat).catch(() => null);
+  return [...(products?.filter((m) => m.type === "flex") ?? []), bankCard()];
+}
+
+async function buildProductReply(
   text: string,
   chat?: string,
 ): Promise<messagingApi.Message[] | null> {
