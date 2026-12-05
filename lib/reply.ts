@@ -1,4 +1,5 @@
 import type { messagingApi } from "@line/bot-sdk";
+import { inBudget, parseBudget } from "./budget";
 import { priceCard, stockCard } from "./cards";
 import { getPrices, getStock } from "./catalog";
 import { isFollowUp, recall, remember } from "./context";
@@ -14,6 +15,7 @@ const HAS_ITEM = /มี(?!.*(ราคา|โปร(?:โม)|ประกั�
 const INSTALLMENT = /ผ่อน/;
 const GREETING = /^\s*(สวัสดี|หวัดดี)/;
 
+export const NO_BUDGET_REPLY = "ไม่พบรุ่นในช่วงราคานี้ในใบราคาค่ะ";
 export const ASK_MODEL_REPLY = "รบกวนแจ้งชื่อรุ่นด้วยนะคะ เช่น ราคา A07 หรือ สต๊อก A07";
 
 /** คืนข้อความที่จะตอบ หรือ null ถ้าไม่ต้องตอบ (ให้พนักงานดูแลเอง) */
@@ -25,6 +27,12 @@ export async function buildReply(
   const wantsPrice = ASKS_PRICE.test(text) || (!wantsStock && HOW_MUCH.test(text));
 
   if (!INSTALLMENT.test(text)) {
+    const budget = parseBudget(text);
+    if (budget) {
+      const found = inBudget(await getPrices(), budget);
+      return found.length ? [priceCard(found)] : [{ type: "text", text: NO_BUDGET_REPLY }];
+    }
+
     // ถามต่อโดยไม่บอกรุ่น ให้ใช้รุ่นที่ถามล่าสุด
     const followUp = isFollowUp(text);
     const previous = followUp && chat ? recall(chat) : undefined;
