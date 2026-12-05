@@ -45,7 +45,7 @@ export async function buildReply(
 
     // ถามต่อโดยไม่บอกรุ่น ให้ใช้รุ่นที่ถามล่าสุด
     const followUp = isFollowUp(text);
-    const previous = followUp && chat ? recall(chat) : undefined;
+    const previous = followUp && chat ? await recall(chat) : undefined;
     const query = previous ? `${previous} ${text}` : text;
 
     if (wantsPrice || wantsStock) {
@@ -59,7 +59,7 @@ export async function buildReply(
         if (found.length) cards.push(stockCard(found));
       }
       // จำเฉพาะข้อความที่บอกรุ่นเอง
-      if (chat && !followUp) remember(chat, text);
+      if (chat && !followUp) await remember(chat, text);
       if (cards.length) return cards;
       if (followUp && !previous) return [{ type: "text", text: ASK_MODEL_REPLY }];
     }
