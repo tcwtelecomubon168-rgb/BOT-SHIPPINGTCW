@@ -5,7 +5,7 @@ const WARN_CSV_LENGTH = 30_000;
 let cache: { csv: string; fetchedAt: number } | null = null;
 
 // แยก CSV เป็นแถว โดยเก็บข้อความดิบของแต่ละแถวไว้ (รองรับ comma และขึ้นบรรทัดในเครื่องหมายคำพูด)
-function parseRows(csv: string): { raw: string; fields: string[] }[] {
+export function parseRows(csv: string): { raw: string; fields: string[] }[] {
   const rows: { raw: string; fields: string[] }[] = [];
   let fields: string[] = [];
   let field = "";
@@ -57,10 +57,7 @@ export function filterActiveRows(csv: string): string {
   return [header, ...kept].map((row) => row.raw).join("\n");
 }
 
-async function fetchCsv(): Promise<string> {
-  const url = process.env.SHEET_CSV_URL;
-  if (!url) throw new Error("SHEET_CSV_URL is not set");
-
+async function downloadCsv(url: string): Promise<string> {
   const res = await fetch(url, {
     cache: "no-store",
     signal: AbortSignal.timeout(FETCH_TIMEOUT_MS),
@@ -70,8 +67,14 @@ async function fetchCsv(): Promise<string> {
   if (res.headers.get("content-type")?.includes("text/html")) {
     throw new Error("Sheet returned HTML instead of CSV");
   }
+  return res.text();
+}
 
-  const csv = filterActiveRows(await res.text());
+async function fetchCsv(): Promise<string> {
+  const url = process.env.SHEET_CSV_URL;
+  if (!url) throw new Error("SHEET_CSV_URL is not set");
+
+  const csv = filterActiveRows(await downloadCsv(url));
   if (!csv) throw new Error("Sheet CSV is empty");
   if (csv.length > WARN_CSV_LENGTH) {
     console.warn(JSON.stringify({ tag: "sheet", warn: "csv_too_long", length: csv.length }));
@@ -97,5 +100,38 @@ export async function getFaqCsv(): Promise<string> {
       }),
     );
     return cache.csv;
+  }
+}
+
+const tabCache = new Map<string, { csv: string; fetchedAt: number }>();
+
+/** ดึงแท็บตาม gid จากลิงก์ Publish to web ใน SHEET_CSV_URL (cache 60 วิ ถ้าดึงไม่ได้ใช้ของเก่า) */
+export async function getTabCsv(gid: string): Promise<string> {
+  const cached = tabCache.get(gid);
+  if (cached && Date.now() - cached.fetchedAt < CACHE_TTL_MS) return cached.csv;
+
+  try {
+    const base = process.env.SHEET_CSV_URL;
+    if (!base) throw new Error("SHEET_CSV_URL is not set");
+    const url = new URL(base);
+    url.searchParams.set("gid", gid);
+    url.searchParams.set("single", "true");
+    url.searchParams.set("output", "csv");
+
+    const csv = await downloadCsv(url.toString());
+    tabCache.set(gid, { csv, fetchedAt: Date.now() });
+    return csv;
+  } catch (error) {
+    if (!cached) throw error;
+    console.warn(
+      JSON.stringify({
+        tag: "sheet",
+        warn: "using_stale_cache",
+        gid,
+        error: error instanceof Error ? error.name : "unknown",
+        ageMs: Date.now() - cached.fetchedAt,
+      }),
+    );
+    return cached.csv;
   }
 }

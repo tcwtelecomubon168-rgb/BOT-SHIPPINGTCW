@@ -4,17 +4,28 @@ LINE Bot "น้องแอดมิน TCW" ตอบคำถามลูก�
 
 - Next.js 14 (App Router) + TypeScript บน Vercel
 - Webhook: `POST /api/line-webhook`
-- ตอนนี้เปิดโหมดตอบเฉพาะคำทักทาย (`GREETING_ONLY` ใน `lib/greeting.ts`) ข้อความอื่นบอทจะไม่ตอบ
+- ตอนนี้บอทค้นราคาและสต๊อกจากชีทด้วยโค้ด (`lib/reply.ts`) ไม่ได้เรียก Gemini
 
 ## Environment variables
 
 ดูชื่อตัวแปรใน `.env.example` ตั้งค่าใน Vercel → Settings → Environment Variables
 ถ้ารันในเครื่องให้คัดลอกเป็น `.env.local` (ห้าม commit)
 
-## Google Sheet (FAQ)
+## Google Sheet
 
-แท็บเดียว แถวแรกเป็นหัวคอลัมน์ `category,question,answer,active`
-Publish to web เป็น CSV แล้วใส่ URL ใน `SHEET_CSV_URL` แถวที่ `active` เป็น `FALSE` จะไม่ถูกส่งให้ AI
+Publish to web แล้วใส่ลิงก์ CSV ใน `SHEET_CSV_URL` โค้ดจะเลือกแท็บด้วย gid (ดู `lib/catalog.ts`)
+
+- ใบราคาส่ง: ต้องมีหัวคอลัมน์ `ชื่อสินค้า`, `ราคาส่ง ...`, `ราคาปลีก ...` (`ยี่ห้อ` ไม่บังคับ)
+- สต๊อกแต่ละคลัง: `คลัง,ชื่อสินค้า,ผลรวม`
+
+| ลูกค้าพิมพ์ | บอท |
+|---|---|
+| ถามราคา + ชื่อรุ่น | ราคาส่งและราคาปลีกจากใบราคา |
+| ถามสต๊อก + ชื่อรุ่น | จำนวนรวมทุกคลัง (ไม่บอกชื่อคลัง) |
+| ทักทาย | ข้อความทักทาย |
+| เรื่องอื่น ผ่อน หรือหารุ่นไม่เจอ | ไม่ตอบ |
+
+`lib/gemini.ts` ยังเก็บไว้แต่ไม่ได้ใช้ในตอนนี้
 
 ## คำสั่ง
 

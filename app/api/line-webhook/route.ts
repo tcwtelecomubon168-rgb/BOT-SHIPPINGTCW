@@ -1,8 +1,6 @@
 import { HTTPFetchError, messagingApi, validateSignature, webhook } from "@line/bot-sdk";
-import { askGemini } from "../../../lib/gemini";
-import { GREETING_ONLY, isGreeting } from "../../../lib/greeting";
-import { DEFAULT_REPLY, GREETING_REPLY } from "../../../lib/prompt";
-import { getFaqCsv } from "../../../lib/sheet";
+import { DEFAULT_REPLY } from "../../../lib/prompt";
+import { buildReply } from "../../../lib/reply";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -39,7 +37,15 @@ async function handleEvent(event: webhook.Event): Promise<void> {
   const t0 = Date.now();
   console.log(JSON.stringify({ tag: "event", phase: "start", userId, length: text.length }));
 
-  const answer = await decideReply(text);
+  let answer: string | null;
+  try {
+    answer = await buildReply(text);
+  } catch (error) {
+    // ดึงชีทไม่ได้และไม่มี cache
+    logError("event", error);
+    answer = DEFAULT_REPLY;
+  }
+
   if (answer !== null) await reply(replyToken, answer);
 
   console.log(
@@ -51,18 +57,6 @@ async function handleEvent(event: webhook.Event): Promise<void> {
       ms: Date.now() - t0,
     }),
   );
-}
-
-/** คืนข้อความที่จะตอบ หรือ null ถ้าไม่ต้องตอบ */
-async function decideReply(text: string): Promise<string | null> {
-  if (GREETING_ONLY) return isGreeting(text) ? GREETING_REPLY : null;
-
-  try {
-    return await askGemini(text, await getFaqCsv());
-  } catch (error) {
-    logError("event", error);
-    return DEFAULT_REPLY;
-  }
 }
 
 // replyToken ใช้ได้ครั้งเดียว จึงไม่ retry

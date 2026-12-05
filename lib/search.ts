@@ -1,0 +1,78 @@
+// ค้นชื่อรุ่นจากข้อความของลูกค้า โดยเทียบเป็นคำ ๆ (ไม่ใช้ AI)
+
+// คำไทยที่ลูกค้าใช้เรียกยี่ห้อ/รุ่น/สี (คำยาวต้องมาก่อนคำสั้น)
+const THAI_WORDS: [RegExp, string][] = [
+  [/ไอโฟน/g, "iphone"],
+  [/ไอแพด/g, "ipad"],
+  [/ซัมซุง/g, "samsung"],
+  [/กาแล็?ก?ซี่?/g, "galaxy"],
+  [/ออปโป้?/g, "oppo"],
+  [/วีโว่?/g, "vivo"],
+  [/เรดมี่?/g, "redmi"],
+  [/เสี่?ยวหมี่/g, "xiaomi"],
+  [/เรียลมี่?/g, "realme"],
+  [/ออเนอร์|ออนเนอร์/g, "honor"],
+  [/อินฟินิกซ?์?/g, "infinix"],
+  [/เทคโน/g, "tecno"],
+  [/โนเกีย/g, "nokia"],
+  [/โปร\s*แม็?ก(ซ์|ส์)?/g, "pro max"],
+  [/โปร(?!โม)/g, "pro"],
+  [/พลัส/g, "plus"],
+  [/อัลตร้า/g, "ultra"],
+  [/แท็บ/g, "tab"],
+  [/สีดำ/g, "black"],
+  [/สีขาว/g, "white"],
+  [/สีฟ้า|สีน้ำเงิน/g, "blue"],
+  [/สีชมพู/g, "pink"],
+  [/สีเขียว/g, "green"],
+  [/สีม่วง/g, "purple"],
+  [/สีทอง/g, "gold"],
+  [/สีเงิน/g, "silver"],
+  [/สีเทา/g, "gray"],
+];
+
+// คำภาษาอังกฤษที่ไม่ใช่ชื่อรุ่น
+const FILLERS = new Set([
+  "stock", "price", "gb", "g", "ram", "rom", "color", "ok", "pls", "please",
+  "line", "hi", "hello", "in", "vat",
+]);
+// คำที่ในตารางอาจไม่ได้ระบุ ใช้กรองเฉพาะเมื่อมีรุ่นที่ตรง
+const SOFT = new Set(["4g", "5g", "lte", "wifi"]);
+// คำที่แยกรุ่นย่อยออกจากรุ่นหลัก
+const VARIANTS = ["pro", "max", "plus", "ultra", "lite", "fe", "mini", "air", "e"];
+
+export function tokenize(text: string): string[] {
+  let s = text.toLowerCase();
+  for (const [pattern, word] of THAI_WORDS) s = s.replace(pattern, ` ${word} `);
+  s = s
+    // จำนวนที่สั่ง เช่น "2 เครื่อง" ไม่ใช่ส่วนของชื่อรุ่น
+    .replace(/\d+\s*(เครื่อง|ตัว|อัน|ชิ้น|กล่อง|เดือน|บาท)/g, " ")
+    .replace(/wi-fi/g, "wifi")
+    .replace(/(\d)\s*\+\s*(?=\d)/g, "$1 ")
+    .replace(/\+/g, " plus ")
+    .replace(/(\d+)\s*gb(?![a-z])/g, "$1 ")
+    .replace(/(\d{2,})g(?![a-z])/g, "$1 ")
+    .replace(/promax/g, "pro max")
+    .replace(/(\d)(?=(plus|pro|max|ultra|lite|neo)(?![a-z]))/g, "$1 ")
+    .replace(/(\d)\s*pm(?![a-z])/g, "$1 pro max")
+    .replace(/(?<![a-z])ip\s*(?=\d)/g, "iphone ")
+    .replace(/(iphone|ipad|reno|fold|flip|note|find|pad|tab|spark|pova|neo|hot|play)(?=\d)/g, "$1 ");
+  return (s.match(/[a-z0-9]+(\.[0-9]+)?/g) ?? []).filter((t) => !FILLERS.has(t));
+}
+
+export function search<T extends { tokens: Set<string> }>(items: T[], question: string): T[] {
+  const query = tokenize(question);
+  // ต้องมีชื่อรุ่นหรือยี่ห้อ ตัวเลขอย่างเดียวไม่พอ
+  if (!query.some((t) => /[a-z]/.test(t) && !SOFT.has(t))) return [];
+
+  let found = items.filter((item) => query.every((t) => SOFT.has(t) || item.tokens.has(t)));
+  for (const soft of query.filter((t) => SOFT.has(t))) {
+    const narrowed = found.filter((item) => item.tokens.has(soft));
+    if (narrowed.length) found = narrowed;
+  }
+  // ถ้ามีรุ่นที่ตรงตัว (ถาม "17" ไม่ได้หมายถึง "17 Pro") ให้เอาเฉพาะรุ่นนั้น
+  const exact = found.filter((item) =>
+    VARIANTS.every((v) => item.tokens.has(v) === query.includes(v)),
+  );
+  return exact.length ? exact : found;
+}

@@ -1,0 +1,73 @@
+import { tokenize } from "./search";
+import { getTabCsv, parseRows } from "./sheet";
+
+// gid ของแต่ละแท็บใน Google Sheet ที่ Publish to web
+export const PRICE_GID = "620066149"; // ใบราคาส่ง
+export const STOCK_GIDS = ["1263849078", "791607651", "969677943"]; // สต๊อกแต่ละคลัง
+
+export type PriceItem = { name: string; wholesale: string; retail: string; tokens: Set<string> };
+export type StockItem = { name: string; quantity: number; tokens: Set<string> };
+
+const clean = (value: string | undefined) => (value ?? "").replace(/\s+/g, " ").trim();
+
+// ใบราคาไม่ได้ระบุยี่ห้อทุกแถว จึงเดาจากชื่อรุ่น
+function guessBrand(name: string): string {
+  const n = name.toLowerCase();
+  if (n.startsWith("galaxy")) return "samsung galaxy";
+  if (/^(redmi|xiaomi)/.test(n)) return "xiaomi";
+  if (/^(reno|find|a[67](?!\d))/.test(n)) return "oppo";
+  if (/^(v\d|x\d{3})/.test(n)) return "vivo";
+  return "";
+}
+
+export function parsePrices(csv: string): PriceItem[] {
+  const rows = parseRows(csv).map((row) => row.fields.map(clean));
+  const headerAt = rows.findIndex((r) => r.includes("ชื่อสินค้า"));
+  const header = rows[headerAt] ?? [];
+  const nameAt = header.indexOf("ชื่อสินค้า");
+  const brandAt = header.indexOf("ยี่ห้อ");
+  const wholesaleAt = header.findIndex((h) => h.startsWith("ราคาส่ง"));
+  const retailAt = header.findIndex((h) => h.startsWith("ราคาปลีก"));
+  if (headerAt < 0 || wholesaleAt < 0 || retailAt < 0) {
+    throw new Error("Price tab header not found");
+  }
+
+  return rows.slice(headerAt + 1).flatMap((r) => {
+    const name = r[nameAt];
+    const wholesale = r[wholesaleAt];
+    const retail = r[retailAt];
+    if (!name || !wholesale || !retail) return [];
+    const brand = r[brandAt] || guessBrand(name);
+    return [{ name, wholesale, retail, tokens: new Set(tokenize(`${brand} ${name}`)) }];
+  });
+}
+
+/** รวมจำนวนของสินค้าชื่อเดียวกันจากทุกคลัง */
+export function parseStock(csvs: string[]): StockItem[] {
+  const items = new Map<string, StockItem>();
+  for (const csv of csvs) {
+    const [header, ...rows] = parseRows(csv).map((row) => row.fields.map(clean));
+    const nameAt = header?.indexOf("ชื่อสินค้า") ?? -1;
+    const quantityAt = header?.indexOf("ผลรวม") ?? -1;
+    if (nameAt < 0 || quantityAt < 0) throw new Error("Stock tab header not found");
+
+    for (const r of rows) {
+      const name = r[nameAt];
+      const quantity = Number(r[quantityAt]?.replace(/,/g, "") || NaN);
+      if (!name || !Number.isFinite(quantity)) continue;
+      const key = name.toLowerCase();
+      const item = items.get(key);
+      if (item) item.quantity += quantity;
+      else items.set(key, { name, quantity, tokens: new Set(tokenize(name)) });
+    }
+  }
+  return [...items.values()];
+}
+
+export async function getPrices(): Promise<PriceItem[]> {
+  return parsePrices(await getTabCsv(PRICE_GID));
+}
+
+export async function getStock(): Promise<StockItem[]> {
+  return parseStock(await Promise.all(STOCK_GIDS.map(getTabCsv)));
+}
