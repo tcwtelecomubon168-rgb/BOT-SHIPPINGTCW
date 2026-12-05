@@ -3,6 +3,7 @@ import { inBudget, parseBudget } from "./budget";
 import { priceCard, stockCard } from "./cards";
 import { getPrices, getStock } from "./catalog";
 import { isFollowUp, recall, remember } from "./context";
+import { modelOnly } from "./model-only";
 import { GREETING_REPLY } from "./prompt";
 import { search, tokenize } from "./search";
 
@@ -28,8 +29,15 @@ export async function buildReply(
   chat?: string,
 ): Promise<messagingApi.Message[] | null> {
   const asksStock = ASKS_STOCK.test(text) || HAS_ITEM.test(text);
-  const wantsStock = asksStock || ASKS_COLOR.test(text);
-  const wantsPrice = ASKS_PRICE.test(text) || (!asksStock && HOW_MUCH.test(text));
+  let wantsStock = asksStock || ASKS_COLOR.test(text);
+  let wantsPrice = ASKS_PRICE.test(text) || (!asksStock && HOW_MUCH.test(text));
+
+  // พิมพ์แค่ชื่อรุ่น ตอบทั้งราคาและสต๊อก ถ้าพิมพ์แค่ยี่ห้อ ตอบราคา
+  if (!wantsPrice && !wantsStock) {
+    const only = modelOnly(text);
+    wantsPrice = only !== null;
+    wantsStock = only === "model";
+  }
 
   if (!INSTALLMENT.test(text)) {
     const budget = parseBudget(text);

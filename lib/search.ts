@@ -44,6 +44,11 @@ const SOFT = new Set([
 // คำที่แยกรุ่นย่อยออกจากรุ่นหลัก
 const VARIANTS = ["pro", "max", "plus", "ultra", "lite", "fe", "mini", "air", "e"];
 
+/** ตัดคำไทยที่ใช้เรียกยี่ห้อ/รุ่น/สีออก เพื่อดูว่าเหลือข้อความอื่นหรือไม่ */
+export function stripThaiModelWords(text: string): string {
+  return THAI_WORDS.reduce((s, [pattern]) => s.replace(pattern, " "), text);
+}
+
 export function tokenize(text: string): string[] {
   let s = text.toLowerCase();
   for (const [pattern, word] of THAI_WORDS) s = s.replace(pattern, ` ${word} `);
@@ -59,7 +64,8 @@ export function tokenize(text: string): string[] {
     .replace(/(\d)(?=(plus|pro|max|ultra|lite|neo)(?![a-z]))/g, "$1 ")
     .replace(/(\d)\s*pm(?![a-z])/g, "$1 pro max")
     .replace(/(?<![a-z])ip\s*(?=\d)/g, "iphone ")
-    .replace(/(iphone|ipad|reno|fold|flip|note|find|pad|tab|spark|pova|neo|hot|play)(?=\d)/g, "$1 ");
+    // ชื่อซีรีส์เขียนติดหรือเว้นวรรคก็ได้ เช่น smart20 = smart 20 (ส่วน a07, c100x ยังติดกัน)
+    .replace(/([a-z]{3,}|(?<![a-z])go)(?=\d)/g, "$1 ");
   return (s.match(/[a-z0-9]+(\.[0-9]+)?/g) ?? []).filter((t) => !FILLERS.has(t));
 }
 
