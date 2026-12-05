@@ -37,13 +37,13 @@ async function handleEvent(event: webhook.Event): Promise<void> {
   const t0 = Date.now();
   console.log(JSON.stringify({ tag: "event", phase: "start", userId, length: text.length }));
 
-  let answer: string | null;
+  let answer: messagingApi.Message[] | null;
   try {
     answer = await buildReply(text);
   } catch (error) {
     // ดึงชีทไม่ได้และไม่มี cache
     logError("event", error);
-    answer = DEFAULT_REPLY;
+    answer = [{ type: "text", text: DEFAULT_REPLY }];
   }
 
   if (answer !== null) await reply(replyToken, answer);
@@ -60,12 +60,12 @@ async function handleEvent(event: webhook.Event): Promise<void> {
 }
 
 // replyToken ใช้ได้ครั้งเดียว จึงไม่ retry
-async function reply(replyToken: string, text: string): Promise<void> {
+async function reply(replyToken: string, messages: messagingApi.Message[]): Promise<void> {
   try {
     const client = new messagingApi.MessagingApiClient({
       channelAccessToken: process.env.LINE_CHANNEL_ACCESS_TOKEN!,
     });
-    await client.replyMessage({ replyToken, messages: [{ type: "text", text }] });
+    await client.replyMessage({ replyToken, messages });
   } catch (error) {
     logError("reply", error);
   }
