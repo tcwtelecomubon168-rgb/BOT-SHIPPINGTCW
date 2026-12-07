@@ -2,7 +2,8 @@ import type { messagingApi } from "@line/bot-sdk";
 import { asksAccount, bankCard } from "./bank";
 import { inBudget, parseBudget } from "./budget";
 import { priceCard, stockCard } from "./cards";
-import { getPrices, getStock } from "./catalog";
+import { getPrices, getStock, type StockItem } from "./catalog";
+import { askedColors, stripColors, type Color } from "./colors";
 import { isFollowUp, recall, remember } from "./context";
 import { modelOnly, namesProduct } from "./model-only";
 import { GREETING_REPLY } from "./prompt";
@@ -50,9 +51,30 @@ export async function buildReply(
   const keep = products?.filter(
     (m) =>
       m.type === "flex" ||
-      [NO_STOCK_REPLY, NO_PRICE_REPLY].includes((m as messagingApi.TextMessage).text),
+      ![GREETING_REPLY, ASK_BRAND_REPLY, ASK_MODEL_REPLY].includes((m as messagingApi.TextMessage).text),
   );
   return [...(keep ?? []), bankCard()];
+}
+
+/** การ์ดสต๊อก ถ้าถามสีที่ไม่มี จะบอกว่าสีนั้นไม่มี แล้วแสดงสีที่มี */
+function stockMessages(
+  found: StockItem[],
+  colors: Color[],
+  showQuantity: boolean,
+): messagingApi.Message[] {
+  if (!colors.length) return [stockCard(found, showQuantity)];
+
+  const inStock = found.filter((item) => item.quantity > 0);
+  const has = (color: Color) => inStock.some((item) => color.inName.test(item.name));
+  const missing = colors.filter((color) => !has(color));
+  if (!missing.length) {
+    const matched = inStock.filter((item) => colors.some((c) => c.inName.test(item.name)));
+    return [stockCard(matched, showQuantity)];
+  }
+
+  const none = `${missing.map((c) => `สี${c.label}`).join(" ")} ไม่มีค่ะ`;
+  if (!inStock.length) return [{ type: "text", text: `${none} ตอนนี้รุ่นนี้ไม่มีสีอื่นในสต๊อกค่ะ` }];
+  return [{ type: "text", text: `${none} สีที่มีตามนี้ค่ะ` }, stockCard(inStock, showQuantity)];
 }
 
 async function buildProductReply(
@@ -68,9 +90,11 @@ async function buildProductReply(
   let wantsPrice = ASKS_PRICE.test(text) || (!asksStock && HOW_MUCH.test(text));
   const asksPrice = wantsPrice; // ลูกค้าถามราคาเอง ไม่ใช่แค่พิมพ์ชื่อรุ่น
 
+  const colors = askedColors(text);
+
   // พิมพ์แค่ชื่อรุ่น ตอบทั้งราคาและสต๊อก ถ้าพิมพ์แค่ยี่ห้อ ตอบราคา
   if (!wantsPrice && !wantsStock) {
-    const only = modelOnly(text);
+    const only = modelOnly(colors.length ? stripColors(text) : text);
     wantsPrice = only !== null;
     wantsStock = only === "model";
     // "Mi 17 มีรุ่นไหนบ้าง" ตอบรายการรุ่นพร้อมราคา
@@ -90,7 +114,9 @@ async function buildProductReply(
     }
 
     // ถามต่อโดยไม่บอกรุ่น ให้ใช้รุ่นที่ถามล่าสุด
-    const followUp = isFollowUp(text);
+    const followUp = isFollowUp(colors.length ? stripColors(text) : text);
+    // "สีแดงล่ะคะ" ต่อจากรุ่นที่ถามไว้ คือถามสต๊อก
+    if (followUp && colors.length && !wantsPrice) wantsStock = true;
     const previous = followUp && chat ? await recall(chat) : undefined;
     const query = previous ? `${previous} ${text}` : text;
 
@@ -109,8 +135,8 @@ async function buildProductReply(
 
       // พิมพ์แค่ชื่อรุ่นหรือยี่ห้อแล้วไม่มีราคา ให้เช็กสต๊อกแทน
       if (wantsStock || (!asksPrice && !prices.length && aboutProduct)) {
-        const found = search(await getStock(), query);
-        if (found.length) cards.push(stockCard(found, showQuantity));
+        const found = search(await getStock(), colors.length ? stripColors(query) : query);
+        if (found.length) cards.push(...stockMessages(found, colors, showQuantity));
         else if (aboutProduct) {
           cards.push({ type: "text", text: NO_STOCK_REPLY });
           noPrice = false; // ข้อความนี้ส่งต่อพนักงานอยู่แล้ว ไม่ต้องส่งซ้ำ

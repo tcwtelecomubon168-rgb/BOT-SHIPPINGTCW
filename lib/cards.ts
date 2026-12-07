@@ -2,10 +2,9 @@
 import type { messagingApi } from "@line/bot-sdk";
 import type { PriceItem, StockItem } from "./catalog";
 
-const MAX_PRICE_ITEMS = 15;
-const MAX_PRICE_PAGES = 4; // ราคาเกินหนึ่งใบจะเลื่อนดูทางขวาได้
+const PAGE_SIZE = 5; // เกินนี้ขึ้นหน้าใหม่ เลื่อนดูทางขวา
+const MAX_PAGES = 12; // ลิมิตของ LINE
 const MAX_CAROUSEL_BYTES = 50_000; // ลิมิตของ LINE
-const MAX_STOCK_ITEMS = 10; // แต่ละรุ่นสูงหลายบรรทัดเพราะแยกคลัง
 const ALT_TEXT_LIMIT = 400;
 const DARK = "#222222";
 const GREY = "#777777";
@@ -121,24 +120,29 @@ function flex(
   return { type: "flex", altText, contents };
 }
 
-export function priceCard(items: PriceItem[]): messagingApi.FlexMessage {
-  const title = "ราคา (รวม VAT)";
-  const color = "#0D47A1";
-  let pages = Math.min(Math.ceil(items.length / MAX_PRICE_ITEMS), MAX_PRICE_PAGES);
+/** แบ่งรายการเป็นหน้า ๆ ถ้ามีหลายหน้าจะเป็นการ์ดเลื่อนทางขวา */
+function paged<T extends { name: string }>(
+  title: string,
+  color: string,
+  items: T[],
+  block: (item: T) => Component,
+): messagingApi.FlexMessage {
+  let pages = Math.min(Math.ceil(items.length / PAGE_SIZE), MAX_PAGES);
 
   for (;;) {
     const bubbles = Array.from({ length: pages }, (_, page) => {
-      const start = page * MAX_PRICE_ITEMS;
+      const start = page * PAGE_SIZE;
       return bubble(
         title,
         pages > 1 ? `TCW · หน้า ${page + 1}/${pages} (เลื่อนดูทางขวา)` : "TCW",
         color,
-        items.slice(start, start + MAX_PRICE_ITEMS).map(priceBlock),
-        page === pages - 1 ? items.length - pages * MAX_PRICE_ITEMS : 0,
+        items.slice(start, start + PAGE_SIZE).map(block),
+        page === pages - 1 ? items.length - pages * PAGE_SIZE : 0,
       );
     });
     const contents: messagingApi.FlexContainer =
       pages > 1 ? { type: "carousel", contents: bubbles } : bubbles[0];
+    // ใหญ่เกินลิมิตให้ลดจำนวนหน้าลง
     if (pages === 1 || Buffer.byteLength(JSON.stringify(contents)) <= MAX_CAROUSEL_BYTES) {
       return flex(title, items, contents);
     }
@@ -146,9 +150,10 @@ export function priceCard(items: PriceItem[]): messagingApi.FlexMessage {
   }
 }
 
+export function priceCard(items: PriceItem[]): messagingApi.FlexMessage {
+  return paged("ราคา (รวม VAT)", "#0D47A1", items, priceBlock);
+}
+
 export function stockCard(items: StockItem[], showQuantity = false): messagingApi.FlexMessage {
-  const title = "สต๊อกสินค้า";
-  const shown = items.slice(0, MAX_STOCK_ITEMS);
-  const blocks = shown.map((item) => stockBlock(item, showQuantity));
-  return flex(title, shown, bubble(title, "TCW", "#1B5E20", blocks, items.length - shown.length));
+  return paged("สต๊อกสินค้า", "#1B5E20", items, (item) => stockBlock(item, showQuantity));
 }
