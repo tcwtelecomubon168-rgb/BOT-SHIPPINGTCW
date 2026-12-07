@@ -1,5 +1,6 @@
 // การ์ด (LINE Flex Message) สำหรับราคาและสต๊อก
 import type { messagingApi } from "@line/bot-sdk";
+import { brandOf, type Brand } from "./brands";
 import type { PriceItem, StockItem } from "./catalog";
 
 const PAGE_SIZE = 5; // เกินนี้ขึ้นหน้าใหม่ เลื่อนดูทางขวา
@@ -70,15 +71,33 @@ function stockBlock(item: StockItem, showQuantity: boolean): Component {
   };
 }
 
+// แถบชื่อแบรนด์คั่นก่อนสินค้าของแบรนด์นั้น
+function brandBar(brand: Brand): Component {
+  return {
+    type: "box",
+    layout: "vertical",
+    backgroundColor: brand.background,
+    cornerRadius: "md",
+    paddingAll: "sm",
+    paddingStart: "md",
+    contents: [{ type: "text", text: brand.name, size: "sm", weight: "bold", color: brand.text }],
+  };
+}
+
+type Entry = { brand: Brand; block: Component };
+
 function bubble(
   title: string,
   subtitle: string,
   color: string,
-  blocks: Component[],
+  entries: Entry[],
   rest: number,
 ): messagingApi.FlexBubble {
-  const body: Component[] = blocks.flatMap((block, i) =>
-    i === 0 ? [block] : [{ type: "separator" } as Component, block],
+  // ขึ้นหน้าใหม่หรือเปลี่ยนแบรนด์ให้ใส่แถบแบรนด์ แบรนด์เดียวกันคั่นด้วยเส้น
+  const body: Component[] = entries.flatMap(({ brand, block }, i) =>
+    brand.name === entries[i - 1]?.brand.name
+      ? [{ type: "separator" } as Component, block]
+      : [brandBar(brand), block],
   );
   if (rest > 0) {
     body.push(
@@ -121,7 +140,7 @@ function flex(
 }
 
 /** แบ่งรายการเป็นหน้า ๆ ถ้ามีหลายหน้าจะเป็นการ์ดเลื่อนทางขวา */
-function paged<T extends { name: string }>(
+function paged<T extends { name: string; tokens: Set<string> }>(
   title: string,
   color: string,
   items: T[],
@@ -130,13 +149,18 @@ function paged<T extends { name: string }>(
   let pages = Math.min(Math.ceil(items.length / PAGE_SIZE), MAX_PAGES);
 
   for (;;) {
+    // เลือกรายการที่จะแสดงก่อน แล้วจึงจัดกลุ่มตามแบรนด์ (ลำดับภายในแบรนด์คงเดิม)
+    const entries = items
+      .slice(0, pages * PAGE_SIZE)
+      .map((item) => ({ brand: brandOf(item), block: block(item) }))
+      .sort((a, b) => a.brand.name.localeCompare(b.brand.name));
     const bubbles = Array.from({ length: pages }, (_, page) => {
       const start = page * PAGE_SIZE;
       return bubble(
         title,
         pages > 1 ? `TCW · หน้า ${page + 1}/${pages} (เลื่อนดูทางขวา)` : "TCW",
         color,
-        items.slice(start, start + PAGE_SIZE).map(block),
+        entries.slice(start, start + PAGE_SIZE),
         page === pages - 1 ? items.length - pages * PAGE_SIZE : 0,
       );
     });
