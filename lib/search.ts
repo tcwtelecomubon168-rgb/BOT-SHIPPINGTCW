@@ -29,7 +29,50 @@ const THAI_WORDS: [RegExp, string][] = [
   [/สีทอง/g, "gold"],
   [/สีเงิน/g, "silver"],
   [/สีเทา/g, "gray"],
+  [/อ[็๊]อ[ปฟ]โป้?/g, "oppo"],
+  [/เร้ดมี่?/g, "redmi"],
+  [/เรลมี่?/g, "realme"],
+  [/รีโน่?/g, "reno"],
+  [/โน[้๊]?[ตท]/g, "note"],
+  [/สมาร์[ทต]/g, "smart"],
+  [/ฮอ[ตท]/g, "hot"],
+  [/สปาร์[คก]/g, "spark"],
+  [/โพวา|โปวา/g, "pova"],
+  [/นูเบีย/g, "nubia"],
+  [/ฟายด์|ไฟนด์/g, "find"],
+  [/โฟลด์/g, "fold"],
+  [/ฟลิป/g, "flip"],
+  [/ไล[ทต]์/g, "lite"],
+  [/อัลตรา/g, "ultra"],
+  [/แพด/g, "pad"],
 ];
+
+// ตัวอักษรในชื่อรุ่นที่เขียนเป็นไทย นับเฉพาะเมื่อติดกับตัวเลข เช่น เอ6 = a6, ซี100เอ็กซ์ = c100x
+const THAI_LETTERS: [RegExp, string][] = [
+  // ท้ายตัวเลข
+  [/(?<=\d)เอ็กซ์/g, "x"],
+  [/(?<=\d)เอส/g, "s"],
+  [/(?<=\d)ซี/g, "c"],
+  [/(?<=\d)ไอ/g, "i"],
+  // หน้าตัวเลข
+  [/เอส\s*(?=\d)/g, " s"],
+  [/เอ็กซ์\s*(?=\d)/g, " x"],
+  [/เอ\s*(?=\d)/g, " a"],
+  [/ซี\s*(?=\d)/g, " c"],
+  [/วี\s*(?=\d)/g, " v"],
+  [/วาย\s*(?=\d)/g, " y"],
+  [/จี\s*(?=\d)/g, " g"],
+  [/พี\s*(?=\d)/g, " p"],
+  [/ที\s*(?=\d)/g, " t"],
+];
+
+/** แปลงคำไทยที่ใช้เรียกยี่ห้อ/รุ่น/สี เป็นคำอังกฤษ (หรือแทนด้วยค่าที่กำหนด) */
+function replaceThai(text: string, to?: string): string {
+  let s = text.replace(/[๐-๙]/g, (d) => String(d.charCodeAt(0) - 0x0e50));
+  for (const [pattern, word] of THAI_WORDS) s = s.replace(pattern, to ?? ` ${word} `);
+  for (const [pattern, letter] of THAI_LETTERS) s = s.replace(pattern, to ?? letter);
+  return s;
+}
 
 // คำภาษาอังกฤษที่ไม่ใช่ชื่อรุ่น
 const FILLERS = new Set([
@@ -46,12 +89,11 @@ const VARIANTS = ["pro", "max", "plus", "ultra", "lite", "fe", "mini", "air", "e
 
 /** ตัดคำไทยที่ใช้เรียกยี่ห้อ/รุ่น/สีออก เพื่อดูว่าเหลือข้อความอื่นหรือไม่ */
 export function stripThaiModelWords(text: string): string {
-  return THAI_WORDS.reduce((s, [pattern]) => s.replace(pattern, " "), text);
+  return replaceThai(text, " ");
 }
 
 export function tokenize(text: string): string[] {
-  let s = text.toLowerCase();
-  for (const [pattern, word] of THAI_WORDS) s = s.replace(pattern, ` ${word} `);
+  let s = replaceThai(text.toLowerCase());
   s = s
     // จำนวนที่สั่ง เช่น "2 เครื่อง" ไม่ใช่ส่วนของชื่อรุ่น
     .replace(/\d+\s*(เครื่อง|ตัว|อัน|ชิ้น|กล่อง|เดือน|บาท)/g, " ")
