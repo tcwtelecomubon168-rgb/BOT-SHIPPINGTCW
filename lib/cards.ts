@@ -36,22 +36,18 @@ function priceBlock(item: PriceItem): Component {
   };
 }
 
-function quantityRow(
-  label: string,
-  quantity: number,
-  style: { size: "sm" | "xs"; weight: "bold" | "regular"; color: string },
-): Component {
-  const inStock = quantity > 0;
+// แสดงแค่ว่ามีหรือไม่มี ไม่บอกลูกค้าว่ามีกี่เครื่อง
+function availabilityRow(label: string, inStock: boolean): Component {
   return {
     type: "box",
     layout: "horizontal",
     contents: [
-      { type: "text", text: label, size: style.size, color: style.color, flex: 3 },
+      { type: "text", text: label, size: "sm", color: GREY, flex: 3 },
       {
         type: "text",
-        text: inStock ? `${quantity.toLocaleString("en-US")} เครื่อง` : "ไม่มี",
-        size: style.size,
-        weight: style.weight,
+        text: inStock ? "มี" : "ไม่มี",
+        size: "sm",
+        weight: "bold",
         color: inStock ? "#2E7D32" : "#C62828",
         align: "end",
         flex: 2,
@@ -67,10 +63,7 @@ function stockBlock(item: StockItem): Component {
     spacing: "xs",
     contents: [
       { type: "text", text: item.name, size: "sm", weight: "bold", color: DARK, wrap: true },
-      ...item.warehouses.map((w) =>
-        quantityRow(`คลัง ${w.name}`, w.quantity, { size: "xs", weight: "regular", color: GREY }),
-      ),
-      quantityRow("รวม", item.quantity, { size: "sm", weight: "bold", color: DARK }),
+      ...item.warehouses.map((w) => availabilityRow(`คลัง ${w.name}`, w.quantity > 0)),
     ],
   };
 }
@@ -151,7 +144,7 @@ export function priceCard(items: PriceItem[]): messagingApi.FlexMessage {
 }
 
 export function stockCard(items: StockItem[]): messagingApi.FlexMessage {
-  const title = "จำนวนสต๊อก";
+  const title = "สต๊อกสินค้า";
   const shown = items.slice(0, MAX_STOCK_ITEMS);
   return flex(
     title,
