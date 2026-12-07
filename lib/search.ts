@@ -181,11 +181,6 @@ export function search<T extends { tokens: Set<string> }>(items: T[], question: 
     item.tokens.has(t) || (listAll && /^\d+$/.test(t) && item.tokens.has(`${t}t`));
 
   let found = items.filter((item) => query.every((t) => SOFT.has(t) || has(item, t)));
-  // ถาม Xiaomi + เลขรุ่น (Mi 17) ไม่ได้หมายถึง Redmi
-  if (query.includes("xiaomi") && !query.includes("redmi") && query.some((t) => /^\d/.test(t))) {
-    const narrowed = found.filter((item) => !item.tokens.has("redmi"));
-    if (narrowed.length) found = narrowed;
-  }
   for (const soft of query.filter((t) => SOFT.has(t))) {
     const narrowed = found.filter((item) => item.tokens.has(soft));
     if (narrowed.length) found = narrowed;
