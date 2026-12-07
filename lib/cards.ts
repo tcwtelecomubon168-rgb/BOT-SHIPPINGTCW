@@ -36,8 +36,10 @@ function priceBlock(item: PriceItem): Component {
   };
 }
 
-// แสดงแค่ว่ามีหรือไม่มี ไม่บอกลูกค้าว่ามีกี่เครื่อง
-function availabilityRow(label: string, inStock: boolean): Component {
+// ปกติแสดงแค่ว่ามีหรือไม่มี จะแสดงจำนวนเมื่อพิมพ์ ST มาด้วย
+function availabilityRow(label: string, quantity: number, showQuantity: boolean): Component {
+  const inStock = quantity > 0;
+  const available = showQuantity ? `${quantity.toLocaleString("en-US")} เครื่อง` : "มี";
   return {
     type: "box",
     layout: "horizontal",
@@ -45,7 +47,7 @@ function availabilityRow(label: string, inStock: boolean): Component {
       { type: "text", text: label, size: "sm", color: GREY, flex: 3 },
       {
         type: "text",
-        text: inStock ? "มี" : "ไม่มี",
+        text: inStock ? available : "ไม่มี",
         size: "sm",
         weight: "bold",
         color: inStock ? "#2E7D32" : "#C62828",
@@ -56,14 +58,15 @@ function availabilityRow(label: string, inStock: boolean): Component {
   };
 }
 
-function stockBlock(item: StockItem): Component {
+function stockBlock(item: StockItem, showQuantity: boolean): Component {
   return {
     type: "box",
     layout: "vertical",
     spacing: "xs",
     contents: [
       { type: "text", text: item.name, size: "sm", weight: "bold", color: DARK, wrap: true },
-      ...item.warehouses.map((w) => availabilityRow(`คลัง ${w.name}`, w.quantity > 0)),
+      ...item.warehouses.map((w) => availabilityRow(`คลัง ${w.name}`, w.quantity, showQuantity)),
+      ...(showQuantity ? [availabilityRow("รวม", item.quantity, true)] : []),
     ],
   };
 }
@@ -143,12 +146,9 @@ export function priceCard(items: PriceItem[]): messagingApi.FlexMessage {
   }
 }
 
-export function stockCard(items: StockItem[]): messagingApi.FlexMessage {
+export function stockCard(items: StockItem[], showQuantity = false): messagingApi.FlexMessage {
   const title = "สต๊อกสินค้า";
   const shown = items.slice(0, MAX_STOCK_ITEMS);
-  return flex(
-    title,
-    shown,
-    bubble(title, "TCW", "#1B5E20", shown.map(stockBlock), items.length - shown.length),
-  );
+  const blocks = shown.map((item) => stockBlock(item, showQuantity));
+  return flex(title, shown, bubble(title, "TCW", "#1B5E20", blocks, items.length - shown.length));
 }

@@ -19,6 +19,9 @@ const ASKS_COLOR = /สีอะไร|สีไหน|กี่สี|มีส
 const INSTALLMENT = /ผ่อน/;
 const GREETING = /^\s*(สวัสดี|หวัดดี)/;
 
+// "ST" เป็นคำเดี่ยว ไม่นับตัวอักษรที่อยู่ในคำอื่น เช่น stock หรือ 1st
+const WITH_QUANTITY = /(?<![a-z0-9])st(?![a-z0-9])/i;
+
 // สินค้าที่ลูกค้าเรียกเป็นภาษาไทยโดยไม่มีชื่อรุ่น
 const ACCESSORY = /ชาร์จ|หูฟัง|เคส|ฟิล์ม|แบตสำรอง|พาวเวอร์แบงค์|นาฬิกา|ลำโพง|แท็บเล็ต|มือถือ|โทรศัพท์/;
 
@@ -48,7 +51,11 @@ async function buildProductReply(
   text: string,
   chat?: string,
 ): Promise<messagingApi.Message[] | null> {
-  const asksStock = ASKS_STOCK.test(text) || HAS_ITEM.test(text);
+  // คำว่า ST คือขอดูสต๊อกแบบมีจำนวน ตัดออกก่อนค้นชื่อรุ่น
+  const showQuantity = WITH_QUANTITY.test(text);
+  if (showQuantity) text = text.replace(new RegExp(WITH_QUANTITY, "gi"), " ").trim();
+
+  const asksStock = showQuantity || ASKS_STOCK.test(text) || HAS_ITEM.test(text);
   let wantsStock = asksStock || ASKS_COLOR.test(text);
   let wantsPrice = ASKS_PRICE.test(text) || (!asksStock && HOW_MUCH.test(text));
 
@@ -85,7 +92,7 @@ async function buildProductReply(
       const aboutProduct = namesProduct(query) || ACCESSORY.test(text);
       if (wantsStock || (!prices.length && aboutProduct)) {
         const found = search(await getStock(), query);
-        if (found.length) cards.push(stockCard(found));
+        if (found.length) cards.push(stockCard(found, showQuantity));
         else if (aboutProduct) cards.push({ type: "text", text: NO_STOCK_REPLY });
       }
       // จำเฉพาะข้อความที่บอกรุ่นเอง
