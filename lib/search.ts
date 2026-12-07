@@ -1,18 +1,20 @@
 // ค้นชื่อรุ่นจากข้อความของลูกค้า โดยเทียบเป็นคำ ๆ (ไม่ใช้ AI)
 
-// คำไทยที่ลูกค้าใช้เรียกยี่ห้อ/รุ่น/สี (คำยาวต้องมาก่อนคำสั้น)
+import { nearBrand } from "./typos";
+
+// คำไทยที่ลูกค้าใช้เรียกยี่ห้อ/รุ่น/สี รวมแบบที่สะกดผิดบ่อย (คำยาวต้องมาก่อนคำสั้น)
 const THAI_WORDS: [RegExp, string][] = [
-  [/ไอโฟน/g, "iphone"],
+  [/ไอโฟ[นณรว]/g, "iphone"],
   [/ไอแพด/g, "ipad"],
-  [/ซัมซุง/g, "samsung"],
+  [/(?:ซัม|แซม|ซำ)ซุ[่้]?[งม]/g, "samsung"],
+  [/อ[็๊]?อ?[ปบฟพ]โ[ปบ][้๊]?/g, "oppo"],
+  [/ว[ีิ]โว[่้๊]?/g, "vivo"],
+  [/เร[็้]?ดห?มี[่้]?/g, "redmi"],
+  [/เรี?ย?[ลว]มี[่้]?/g, "realme"],
+  [/[ฮอ]อน?เนอร์/g, "honor"],
+  [/อินฟิ[นณ]ิ[กค]ซ?์?/g, "infinix"],
   [/กาแล็?ก?ซี่?/g, "galaxy"],
-  [/ออปโป้?/g, "oppo"],
-  [/วีโว่?/g, "vivo"],
-  [/เรดมี่?/g, "redmi"],
   [/เสี่?ยวหมี่/g, "xiaomi"],
-  [/เรียลมี่?/g, "realme"],
-  [/ออเนอร์|ออนเนอร์/g, "honor"],
-  [/อินฟินิกซ?์?/g, "infinix"],
   [/เทคโน/g, "tecno"],
   [/โนเกีย/g, "nokia"],
   [/โปร\s*แม็?ก(ซ์|ส์)?/g, "pro max"],
@@ -29,9 +31,6 @@ const THAI_WORDS: [RegExp, string][] = [
   [/สีทอง/g, "gold"],
   [/สีเงิน/g, "silver"],
   [/สีเทา/g, "gray"],
-  [/อ[็๊]อ[ปฟ]โป้?/g, "oppo"],
-  [/เร้ดมี่?/g, "redmi"],
-  [/เรลมี่?/g, "realme"],
   [/รีโน่?/g, "reno"],
   [/โน[้๊]?[ตท]/g, "note"],
   [/สมาร์[ทต]/g, "smart"],
@@ -121,9 +120,17 @@ function normalizeSpacing(text: string): string {
         const words = splitWords(run);
         if (words) return words.join(" ");
         // ตัวอักษรท้ายเป็นต้นเลขรุ่น เช่น oppoa6c = oppo a6c
-        const head = /\d/.test(all.charAt(at + run.length)) ? splitWords(run.slice(0, -1)) : null;
-        return head?.length ? `${head.join(" ")} ${run.slice(-1)}` : run;
+        const beforeDigit = /\d/.test(all.charAt(at + run.length));
+        const head = beforeDigit ? splitWords(run.slice(0, -1)) : null;
+        if (head?.length) return `${head.join(" ")} ${run.slice(-1)}`;
+        // ยี่ห้อที่สะกดผิด เช่น relme, relmec100x
+        const brand = nearBrand(run);
+        if (brand) return brand;
+        const typed = beforeDigit ? nearBrand(run.slice(0, -1)) : null;
+        return typed ? `${typed} ${run.slice(-1)}` : run;
       })
+      // พิมพ์ตัว o แทนเลขศูนย์ เช่น ao7 = a07 (ยกเว้น go3 ซึ่งเป็นชื่อรุ่น)
+      .replace(/(?<![a-z])([a-fh-z])o(?=\d)/g, "$10")
       // สีที่ติดท้ายเลขรุ่น เช่น a07black
       .replace(/(\d)(?=(black|white|blue|pink|green|purple|gold|silver|gray|grey))/g, "$1 ")
       // "a 07" = a07

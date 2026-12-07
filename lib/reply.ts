@@ -7,6 +7,7 @@ import { isFollowUp, recall, remember } from "./context";
 import { modelOnly, namesProduct } from "./model-only";
 import { GREETING_REPLY } from "./prompt";
 import { search, tokenize } from "./search";
+import { fixTypos } from "./typos";
 
 const ASKS_PRICE = /ราคา|กี่บาท|เรท|price/i;
 // "เท่าไหร่" เฉย ๆ นับเป็นถามราคา เว้นแต่เป็นการถามสต๊อก เช่น "สต๊อกมีเท่าไหร่"
@@ -40,6 +41,7 @@ export async function buildReply(
 ): Promise<messagingApi.Message[] | null> {
   // ภาษาไทยไม่เว้นวรรคระหว่างคำ ตัดช่องว่างที่แทรกมาออกก่อน เช่น "มี ของ ไหม"
   text = text.replace(/(?<=[ก-๙])\s+(?=[ก-๙])/g, "");
+  text = fixTypos(text);
 
   if (!asksAccount(text)) return buildProductReply(text, chat);
 
