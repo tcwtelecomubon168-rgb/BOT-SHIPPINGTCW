@@ -49,11 +49,11 @@ const THAI_WORDS: [RegExp, string][] = [
 
 // ตัวอักษรในชื่อรุ่นที่เขียนเป็นไทย นับเฉพาะเมื่อติดกับตัวเลข เช่น เอ6 = a6, ซี100เอ็กซ์ = c100x
 const THAI_LETTERS: [RegExp, string][] = [
-  // ท้ายตัวเลข
-  [/(?<=\d)เอ็กซ์/g, "x"],
-  [/(?<=\d)เอส/g, "s"],
-  [/(?<=\d)ซี/g, "c"],
-  [/(?<=\d)ไอ/g, "i"],
+  // ท้ายตัวเลข (เว้นวรรคก่อนก็ได้)
+  [/(?<=\d)\s*เอ็กซ์/g, "x"],
+  [/(?<=\d)\s*เอส/g, "s"],
+  [/(?<=\d)\s*ซี/g, "c"],
+  [/(?<=\d)\s*ไอ/g, "i"],
   // หน้าตัวเลข
   [/เอส\s*(?=\d)/g, " s"],
   [/เอ็กซ์\s*(?=\d)/g, " x"],
@@ -92,8 +92,49 @@ export function stripThaiModelWords(text: string): string {
   return replaceThai(text, " ");
 }
 
+// คำอังกฤษในชื่อรุ่นที่ลูกค้ามักพิมพ์ติดกัน เช่น redminote, oppoa6c
+const GLUED_WORDS = [
+  "samsung", "galaxy", "oppo", "vivo", "xiaomi", "redmi", "realme", "honor", "infinix",
+  "tecno", "nokia", "nubia", "zte", "iphone", "ipad", "reno", "find", "note", "smart", "hot",
+  "spark", "pova", "camon", "neo", "pro", "max", "plus", "ultra", "lite", "fold", "flip",
+  "pad", "tab", "black", "white", "blue", "pink", "green", "purple", "gold", "silver",
+  "gray", "grey",
+];
+
+/** แยกคำที่ติดกันออกเป็นคำ ๆ คืน null ถ้าแยกได้ไม่ครบทั้งก้อน */
+function splitWords(run: string): string[] | null {
+  if (!run) return [];
+  for (const word of GLUED_WORDS) {
+    if (!run.startsWith(word)) continue;
+    const rest = splitWords(run.slice(word.length));
+    if (rest) return [word, ...rest];
+  }
+  return null;
+}
+
+/** จัดการเว้นวรรคในชื่อรุ่นให้เป็นแบบเดียวกัน ไม่ว่าจะพิมพ์ติดหรือแยก */
+function normalizeSpacing(text: string): string {
+  return (
+    text
+      .replace(/(?<![a-z])z(?=fold|flip)/g, "z ")
+      .replace(/[a-z]+/g, (run: string, at: number, all: string) => {
+        const words = splitWords(run);
+        if (words) return words.join(" ");
+        // ตัวอักษรท้ายเป็นต้นเลขรุ่น เช่น oppoa6c = oppo a6c
+        const head = /\d/.test(all.charAt(at + run.length)) ? splitWords(run.slice(0, -1)) : null;
+        return head?.length ? `${head.join(" ")} ${run.slice(-1)}` : run;
+      })
+      // สีที่ติดท้ายเลขรุ่น เช่น a07black
+      .replace(/(\d)(?=(black|white|blue|pink|green|purple|gold|silver|gray|grey))/g, "$1 ")
+      // "a 07" = a07
+      .replace(/(?<![a-z0-9.])([acsvygpxmt])\s+(?=\d{1,3}(?!\d))/g, "$1")
+      // "a07 s" = a07s, "c100 x" = c100x
+      .replace(/(?<![a-z])([a-z]\d+)\s+([scxi])(?![a-z0-9])/g, "$1$2")
+  );
+}
+
 export function tokenize(text: string): string[] {
-  let s = replaceThai(text.toLowerCase());
+  let s = normalizeSpacing(replaceThai(text.toLowerCase()));
   s = s
     // จำนวนที่สั่ง เช่น "2 เครื่อง" ไม่ใช่ส่วนของชื่อรุ่น
     .replace(/\d+\s*(เครื่อง|ตัว|อัน|ชิ้น|กล่อง|เดือน|บาท)/g, " ")

@@ -19,8 +19,9 @@ const ASKS_COLOR = /สีอะไร|สีไหน|กี่สี|มีส
 const INSTALLMENT = /ผ่อน/;
 const GREETING = /^\s*(สวัสดี|หวัดดี)/;
 
-// "ST" เป็นคำเดี่ยว ไม่นับตัวอักษรที่อยู่ในคำอื่น เช่น stock หรือ 1st
-const WITH_QUANTITY = /(?<![a-z0-9])st(?![a-z0-9])/i;
+// "ST" เป็นคำเดี่ยวหรือติดหน้าชื่อรุ่น (STA07s) ไม่นับตัวอักษรที่อยู่ในคำอื่น เช่น stock หรือ 1st
+const WITH_QUANTITY =
+  /(?<![a-z0-9])st(?![a-z0-9])|(?<![a-z0-9])st(?=[acsvygpxm]\d|iphone|ipad|samsung|oppo|vivo|redmi|realme|honor|infinix|tecno)/i;
 
 // สินค้าที่ลูกค้าเรียกเป็นภาษาไทยโดยไม่มีชื่อรุ่น
 const ACCESSORY = /ชาร์จ|หูฟัง|เคส|ฟิล์ม|แบตสำรอง|พาวเวอร์แบงค์|นาฬิกา|ลำโพง|แท็บเล็ต|มือถือ|โทรศัพท์/;
@@ -37,6 +38,9 @@ export async function buildReply(
   text: string,
   chat?: string,
 ): Promise<messagingApi.Message[] | null> {
+  // ภาษาไทยไม่เว้นวรรคระหว่างคำ ตัดช่องว่างที่แทรกมาออกก่อน เช่น "มี ของ ไหม"
+  text = text.replace(/(?<=[ก-๙])\s+(?=[ก-๙])/g, "");
+
   if (!asksAccount(text)) return buildProductReply(text, chat);
 
   // ถามเลขบัญชีพร้อมเรื่องสินค้า ให้ส่งทั้งสองอย่าง และยังส่งเลขบัญชีได้แม้ดึงชีทไม่สำเร็จ
