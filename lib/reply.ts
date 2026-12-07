@@ -4,7 +4,7 @@ import { inBudget, parseBudget } from "./budget";
 import { priceCard, stockCard } from "./cards";
 import { getPrices, getStock } from "./catalog";
 import { isFollowUp, recall, remember } from "./context";
-import { modelOnly } from "./model-only";
+import { modelOnly, namesProduct } from "./model-only";
 import { GREETING_REPLY } from "./prompt";
 import { search, tokenize } from "./search";
 
@@ -19,6 +19,11 @@ const ASKS_COLOR = /สีอะไร|สีไหน|กี่สี|มีส
 const INSTALLMENT = /ผ่อน/;
 const GREETING = /^\s*(สวัสดี|หวัดดี)/;
 
+// สินค้าที่ลูกค้าเรียกเป็นภาษาไทยโดยไม่มีชื่อรุ่น
+const ACCESSORY = /ชาร์จ|หูฟัง|เคส|ฟิล์ม|แบตสำรอง|พาวเวอร์แบงค์|นาฬิกา|ลำโพง|แท็บเล็ต|มือถือ|โทรศัพท์/;
+
+export const NO_STOCK_REPLY =
+  "ขณะนี้ไม่พบรุ่นนี้ในสต๊อกค่ะ แอดมินขอส่งต่อให้พนักงานตรวจสอบให้นะคะ";
 export const NO_BUDGET_REPLY = "ไม่พบรุ่นในช่วงราคานี้ในใบราคาค่ะ";
 export const ASK_BRAND_REPLY =
   "ต้องการราคาแบรนด์ไหนคะ เช่น Samsung, OPPO, vivo, Xiaomi, Realme, Honor, Infinix, Tecno, ZTE, Nokia พิมพ์ได้เลยค่ะ เช่น ราคา OPPO";
@@ -33,7 +38,10 @@ export async function buildReply(
 
   // ถามเลขบัญชีพร้อมเรื่องสินค้า ให้ส่งทั้งสองอย่าง และยังส่งเลขบัญชีได้แม้ดึงชีทไม่สำเร็จ
   const products = await buildProductReply(text, chat).catch(() => null);
-  return [...(products?.filter((m) => m.type === "flex") ?? []), bankCard()];
+  const keep = products?.filter(
+    (m) => m.type === "flex" || (m as messagingApi.TextMessage).text === NO_STOCK_REPLY,
+  );
+  return [...(keep ?? []), bankCard()];
 }
 
 async function buildProductReply(
@@ -70,13 +78,15 @@ async function buildProductReply(
 
     if (wantsPrice || wantsStock) {
       const cards: messagingApi.Message[] = [];
-      if (wantsPrice) {
-        const found = search(await getPrices(), query);
-        if (found.length) cards.push(priceCard(found));
-      }
-      if (wantsStock) {
+      const prices = wantsPrice ? search(await getPrices(), query) : [];
+      if (prices.length) cards.push(priceCard(prices));
+
+      // ถามเรื่องสินค้าแล้วต้องได้คำตอบ: ถ้าไม่มีราคา ให้เช็กสต๊อกแทน
+      const aboutProduct = namesProduct(query) || ACCESSORY.test(text);
+      if (wantsStock || (!prices.length && aboutProduct)) {
         const found = search(await getStock(), query);
         if (found.length) cards.push(stockCard(found));
+        else if (aboutProduct) cards.push({ type: "text", text: NO_STOCK_REPLY });
       }
       // จำเฉพาะข้อความที่บอกรุ่นเอง
       if (chat && !followUp) await remember(chat, text);
