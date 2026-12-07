@@ -133,8 +133,8 @@ function normalizeSpacing(text: string): string {
       .replace(/(?<![a-z])([a-fh-z])o(?=\d)/g, "$10")
       // สีที่ติดท้ายเลขรุ่น เช่น a07black
       .replace(/(\d)(?=(black|white|blue|pink|green|purple|gold|silver|gray|grey))/g, "$1 ")
-      // "a 07" = a07
-      .replace(/(?<![a-z0-9.])([acsvygpxmt])\s+(?=\d{1,3}(?!\d))/g, "$1")
+      // "a 07" = a07 (ไม่รวมตัวเลขที่เป็นความจุ เช่น "A07 T 4/64GB")
+      .replace(/(?<![a-z0-9.])([acsvygpxmt])\s+(?=\d{1,3}(?!\d)(?!\s*(?:[/+]|gb)))/g, "$1")
       // "a07 s" = a07s, "c100 x" = c100x
       .replace(/(?<![a-z])([a-z]\d+)\s+([scxi])(?![a-z0-9])/g, "$1$2")
   );
@@ -160,7 +160,17 @@ export function tokenize(text: string): string[] {
   return (s.match(/[a-z0-9]+(\.[0-9]+)?/g) ?? []).filter((t) => !FILLERS.has(t));
 }
 
+// ความจุแบบ แรม/รอม เช่น 4/128 หรือ 4+128
+const SPEC = /(?<!\d)\d{1,2}\s*[/+]\s*\d{2,4}(?!\d)/g;
+
 export function search<T extends { tokens: Set<string> }>(items: T[], question: string): T[] {
+  // ถามหลายความจุพร้อมกัน เช่น "4/128 6/128" หมายถึงเอาทุกสเปคที่ถาม
+  const specs = question.match(SPEC) ?? [];
+  if (specs.length > 1) {
+    const base = question.replace(SPEC, " ");
+    return [...new Set(specs.flatMap((spec) => search(items, `${base} ${spec}`)))];
+  }
+
   const query = tokenize(question);
   // ต้องมีชื่อรุ่นหรือยี่ห้อ ตัวเลขอย่างเดียวไม่พอ
   if (!query.some((t) => /[a-z]/.test(t) && !SOFT.has(t))) return [];
