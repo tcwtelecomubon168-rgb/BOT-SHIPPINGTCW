@@ -28,7 +28,7 @@ const ACCESSORY = /ชาร์จ|หูฟัง|เคส|ฟิล์ม|แ
 
 export const NO_STOCK_REPLY =
   "ขณะนี้ไม่พบรุ่นนี้ในสต๊อกค่ะ แอดมินขอส่งต่อให้พนักงานตรวจสอบให้นะคะ";
-export const NO_BUDGET_REPLY = "ไม่พบรุ่นในช่วงราคานี้ในใบราคาค่ะ";
+export const NO_PRICE_REPLY = "แอดมินขอส่งเรื่องให้เจ้าหน้าที่ติดต่อกลับ";
 export const ASK_BRAND_REPLY =
   "ต้องการราคาแบรนด์ไหนคะ เช่น Samsung, OPPO, vivo, Xiaomi, Realme, Honor, Infinix, Tecno, ZTE, Nokia พิมพ์ได้เลยค่ะ เช่น ราคา OPPO";
 export const ASK_MODEL_REPLY = "รบกวนแจ้งชื่อรุ่นด้วยนะคะ เช่น ราคา A07 หรือ สต๊อก A07";
@@ -46,7 +46,9 @@ export async function buildReply(
   // ถามเลขบัญชีพร้อมเรื่องสินค้า ให้ส่งทั้งสองอย่าง และยังส่งเลขบัญชีได้แม้ดึงชีทไม่สำเร็จ
   const products = await buildProductReply(text, chat).catch(() => null);
   const keep = products?.filter(
-    (m) => m.type === "flex" || (m as messagingApi.TextMessage).text === NO_STOCK_REPLY,
+    (m) =>
+      m.type === "flex" ||
+      [NO_STOCK_REPLY, NO_PRICE_REPLY].includes((m as messagingApi.TextMessage).text),
   );
   return [...(keep ?? []), bankCard()];
 }
@@ -62,6 +64,7 @@ async function buildProductReply(
   const asksStock = showQuantity || ASKS_STOCK.test(text) || HAS_ITEM.test(text);
   let wantsStock = asksStock || ASKS_COLOR.test(text);
   let wantsPrice = ASKS_PRICE.test(text) || (!asksStock && HOW_MUCH.test(text));
+  const asksPrice = wantsPrice; // ลูกค้าถามราคาเอง ไม่ใช่แค่พิมพ์ชื่อรุ่น
 
   // พิมพ์แค่ชื่อรุ่น ตอบทั้งราคาและสต๊อก ถ้าพิมพ์แค่ยี่ห้อ ตอบราคา
   if (!wantsPrice && !wantsStock) {
@@ -74,7 +77,7 @@ async function buildProductReply(
     const budget = parseBudget(text);
     if (budget) {
       const found = inBudget(await getPrices(), budget);
-      return found.length ? [priceCard(found)] : [{ type: "text", text: NO_BUDGET_REPLY }];
+      return found.length ? [priceCard(found)] : [{ type: "text", text: NO_PRICE_REPLY }];
     }
 
     // ขอราคาแยกแบรนด์แต่ยังไม่บอกว่าแบรนด์ไหน
@@ -92,13 +95,24 @@ async function buildProductReply(
       const prices = wantsPrice ? search(await getPrices(), query) : [];
       if (prices.length) cards.push(priceCard(prices));
 
-      // ถามเรื่องสินค้าแล้วต้องได้คำตอบ: ถ้าไม่มีราคา ให้เช็กสต๊อกแทน
       const aboutProduct = namesProduct(query) || ACCESSORY.test(text);
-      if (wantsStock || (!prices.length && aboutProduct)) {
+      // ถามราคาแต่ไม่มีราคาให้ ส่งเรื่องต่อเจ้าหน้าที่ ("เท่าไหร่" เฉย ๆ ต้องเป็นเรื่องสินค้า)
+      let noPrice =
+        asksPrice &&
+        !prices.length &&
+        (ASKS_PRICE.test(text) || aboutProduct) &&
+        !(followUp && !previous);
+
+      // พิมพ์แค่ชื่อรุ่นหรือยี่ห้อแล้วไม่มีราคา ให้เช็กสต๊อกแทน
+      if (wantsStock || (!asksPrice && !prices.length && aboutProduct)) {
         const found = search(await getStock(), query);
         if (found.length) cards.push(stockCard(found, showQuantity));
-        else if (aboutProduct) cards.push({ type: "text", text: NO_STOCK_REPLY });
+        else if (aboutProduct) {
+          cards.push({ type: "text", text: NO_STOCK_REPLY });
+          noPrice = false; // ข้อความนี้ส่งต่อพนักงานอยู่แล้ว ไม่ต้องส่งซ้ำ
+        }
       }
+      if (noPrice) cards.push({ type: "text", text: NO_PRICE_REPLY });
       // จำเฉพาะข้อความที่บอกรุ่นเอง
       if (chat && !followUp) await remember(chat, text);
       if (cards.length) return cards;
