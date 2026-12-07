@@ -154,6 +154,7 @@ export function tokenize(text: string): string[] {
     .replace(/(\d)(?=(plus|pro|max|ultra|lite|neo)(?![a-z]))/g, "$1 ")
     .replace(/(\d)\s*pm(?![a-z])/g, "$1 pro max")
     .replace(/(?<![a-z])ip\s*(?=\d)/g, "iphone ")
+    .replace(/(?<![a-z])mi\s*(?=\d)/g, "xiaomi ")
     // ชื่อซีรีส์เขียนติดหรือเว้นวรรคก็ได้ เช่น smart20 = smart 20 (ส่วน a07, c100x ยังติดกัน)
     .replace(/([a-z]{3,}|(?<![a-z])go)(?=\d)/g, "$1 ");
   return (s.match(/[a-z0-9]+(\.[0-9]+)?/g) ?? []).filter((t) => !FILLERS.has(t));
@@ -164,13 +165,23 @@ export function search<T extends { tokens: Set<string> }>(items: T[], question: 
   // ต้องมีชื่อรุ่นหรือยี่ห้อ ตัวเลขอย่างเดียวไม่พอ
   if (!query.some((t) => /[a-z]/.test(t) && !SOFT.has(t))) return [];
 
-  let found = items.filter((item) => query.every((t) => SOFT.has(t) || item.tokens.has(t)));
+  // "มีรุ่นไหนบ้าง" คือขอดูทุกรุ่นย่อย รวมรุ่น T เช่น 17 = 17T, 17T Pro ด้วย
+  const listAll = /รุ่นไหน|รุ่นอะไร|กี่รุ่น/.test(question);
+  const has = (item: T, t: string) =>
+    item.tokens.has(t) || (listAll && /^\d+$/.test(t) && item.tokens.has(`${t}t`));
+
+  let found = items.filter((item) => query.every((t) => SOFT.has(t) || has(item, t)));
+  // ถาม Xiaomi + เลขรุ่น (Mi 17) ไม่ได้หมายถึง Redmi
+  if (query.includes("xiaomi") && !query.includes("redmi") && query.some((t) => /^\d/.test(t))) {
+    const narrowed = found.filter((item) => !item.tokens.has("redmi"));
+    if (narrowed.length) found = narrowed;
+  }
   for (const soft of query.filter((t) => SOFT.has(t))) {
     const narrowed = found.filter((item) => item.tokens.has(soft));
     if (narrowed.length) found = narrowed;
   }
   // ถามแค่ยี่ห้อหรือซีรีส์ (ไม่มีเลขรุ่น) ต้องได้ครบทุกรุ่นย่อย
-  if (!query.some((t) => !SOFT.has(t) && /[0-9]/.test(t))) return found;
+  if (listAll || !query.some((t) => !SOFT.has(t) && /[0-9]/.test(t))) return found;
   // ถ้ามีรุ่นที่ตรงตัว (ถาม "17" ไม่ได้หมายถึง "17 Pro") ให้เอาเฉพาะรุ่นนั้น
   const exact = found.filter((item) =>
     VARIANTS.every((v) => item.tokens.has(v) === query.includes(v)),

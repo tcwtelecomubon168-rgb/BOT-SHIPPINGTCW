@@ -73,6 +73,8 @@ async function buildProductReply(
     const only = modelOnly(text);
     wantsPrice = only !== null;
     wantsStock = only === "model";
+    // "Mi 17 มีรุ่นไหนบ้าง" ตอบรายการรุ่นพร้อมราคา
+    if (/รุ่นไหน|รุ่นอะไร|กี่รุ่น/.test(text) && namesProduct(text)) wantsPrice = true;
   }
 
   if (!INSTALLMENT.test(text)) {
