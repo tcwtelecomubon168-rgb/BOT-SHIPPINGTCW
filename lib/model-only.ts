@@ -7,6 +7,8 @@ const BRANDS = new Set([
   // ชื่อซีรีส์ที่ตามด้วยเลขรุ่น
   "smart", "hot", "note", "spark", "pova", "camon", "neo", "find",
   "apple", "iqoo", "poco", "wiko", "tcl", "twz", "benco",
+  // ประเภทสินค้า: มือถือปุ่มกด
+  "keypad",
 ]);
 // คำประกอบที่ไม่ได้บอกว่าถามเรื่องอะไร (คำยาวต้องมาก่อนคำสั้น)
 const PARTICLES =

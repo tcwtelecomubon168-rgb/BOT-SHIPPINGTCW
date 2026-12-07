@@ -25,6 +25,16 @@ function guessBrand(name: string): string {
   return "";
 }
 
+// รุ่นปุ่มกด: ชีทไม่ได้บอกประเภท จึงดูจากชื่อรุ่น (จอ 2.4"/2.8" หรือซีรีส์ปุ่มกด)
+const KEYPAD = /^(?:hmd (?:105|asha)|nokia (?:nokia )?\d{3,4}(?!\d)|twz mu?\d|benco g\d)|2\.[48]"/i;
+
+/** คำที่ใช้ค้นสินค้า รุ่นปุ่มกดจะได้คำว่า keypad เพิ่ม */
+function itemTokens(name: string, brand = ""): Set<string> {
+  const tokens = new Set(tokenize(`${brand} ${name}`));
+  if (KEYPAD.test(name)) tokens.add("keypad");
+  return tokens;
+}
+
 export function parsePrices(csv: string): PriceItem[] {
   const rows = parseRows(csv).map((row) => row.fields.map(clean));
   const headerAt = rows.findIndex((r) => r.includes("ชื่อสินค้า"));
@@ -43,7 +53,7 @@ export function parsePrices(csv: string): PriceItem[] {
     const retail = r[retailAt];
     if (!name || !wholesale || !retail) return [];
     const brand = r[brandAt] || guessBrand(name);
-    return [{ name, wholesale, retail, tokens: new Set(tokenize(`${brand} ${name}`)) }];
+    return [{ name, wholesale, retail, tokens: itemTokens(name, brand) }];
   });
 }
 
@@ -79,7 +89,7 @@ export function parseStock(csvs: string[]): StockItem[] {
     name,
     quantity: [...counts.values()].reduce((sum, n) => sum + n, 0),
     warehouses: [...warehouses].map((w) => ({ name: w, quantity: counts.get(w) ?? 0 })),
-    tokens: new Set(tokenize(name)),
+    tokens: itemTokens(name),
   }));
 }
 
